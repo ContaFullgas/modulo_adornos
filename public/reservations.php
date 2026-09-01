@@ -33,7 +33,13 @@ if ($statusFilter !== 'all') {
     }
 }
 
-// 3. Buscador
+// 3. Filtro de Temporada
+$seasonFilter = isset($_GET['season']) ? $_GET['season'] : 'all';
+if ($seasonFilter === 'active') {
+    $whereConditions[] = "c.is_active = 1";
+}
+
+// 4. Buscador
 $searchQuery = isset($_GET['q']) ? trim($_GET['q']) : '';
 if (!empty($searchQuery)) {
     $s = $conn->real_escape_string($searchQuery);
@@ -50,6 +56,7 @@ if (count($whereConditions) > 0) {
 $count_sql = "SELECT COUNT(*) as total
               FROM reservations r
               JOIN items i ON i.id = r.item_id
+              LEFT JOIN celebrations c ON c.id = i.celebration_id
               LEFT JOIN users u ON u.id = r.user_id
               JOIN departments d ON d.id = r.dept_id
               $whereClause";
@@ -70,6 +77,7 @@ $sql = "
     FROM reservations r
     JOIN departments d ON d.id = r.dept_id
     JOIN items i ON i.id = r.item_id
+    LEFT JOIN celebrations c ON c.id = i.celebration_id
     LEFT JOIN users u ON u.id = r.user_id
     LEFT JOIN returns ret ON ret.reservation_id = r.id
     $whereClause
@@ -79,6 +87,15 @@ $sql = "
 
 $result = $conn->query($sql);
 $isAdminGlobal = (current_user()['role'] === 'admin');
+
+// Query string común para conservar filtros en paginación y descarga
+$filterQS = 'status=' . urlencode($statusFilter) . '&season=' . urlencode($seasonFilter) . '&q=' . urlencode($searchQuery);
+
+// Link de descarga de PDF respetando filtros actuales
+$pdfParams = 'type=reservations&season=' . urlencode($seasonFilter);
+if (!$isAdminGlobal && $user_dept_id > 0) {
+    $pdfParams .= '&dept=' . $user_dept_id;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -309,6 +326,28 @@ $isAdminGlobal = (current_user()['role'] === 'admin');
         border-color: #f97316;
     }
 
+    .btn-download-pdf {
+        border: 1px solid #bfdbfe;
+        background: #eff6ff;
+        color: #2563eb;
+        padding: 6px 16px;
+        border-radius: 8px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        transition: all 0.2s;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .btn-download-pdf:hover {
+        background-color: #dbeafe;
+        border-color: #93c5fd;
+        color: #1d4ed8;
+    }
+
     /* Modales (generales) */
     .modal-content {
         border-radius: 16px;
@@ -490,9 +529,24 @@ $isAdminGlobal = (current_user()['role'] === 'admin');
                         </option>
                     </select>
                 </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="text-muted small fw-bold text-uppercase m-0">Temporada:</label>
+                    <select name="season"
+                        class="form-select form-select-sm border-secondary-subtle fw-medium text-secondary"
+                        style="width: 170px;" onchange="this.form.submit()">
+                        <option value="all" <?= $seasonFilter === 'all' ? 'selected' : '' ?>>Todas</option>
+                        <option value="active" <?= $seasonFilter === 'active' ? 'selected' : '' ?>>🟢 Temporada Activa
+                        </option>
+                    </select>
+                </div>
                 <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3">Aplicar</button>
-                <?php if(!empty($searchQuery) || $statusFilter !== 'all'): ?>
-                <a href="reservations.php" class="btn btn-outline-danger btn-sm rounded-pill px-3 ms-auto"><i
+
+                <a class="btn-download-pdf ms-auto" href="report_pdf.php?<?= $pdfParams ?>" target="_blank">
+                    <i class="fas fa-file-pdf"></i> Descargar PDF
+                </a>
+
+                <?php if(!empty($searchQuery) || $statusFilter !== 'all' || $seasonFilter !== 'all'): ?>
+                <a href="reservations.php" class="btn btn-outline-danger btn-sm rounded-pill px-3"><i
                         class="fas fa-times me-1"></i> Limpiar</a>
                 <?php endif; ?>
             </form>
@@ -731,18 +785,15 @@ if ($nota_db !== '') {
         <nav class="mt-4 d-flex justify-content-center">
             <ul class="pagination">
                 <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link"
-                        href="?page=<?= $page - 1 ?>&status=<?= $statusFilter ?>&q=<?= urlencode($searchQuery) ?>">&laquo;</a>
+                    <a class="page-link" href="?page=<?= $page - 1 ?>&<?= $filterQS ?>">&laquo;</a>
                 </li>
                 <?php for ($i = 1; $i <= $total_pages; $i++): ?>
                 <li class="page-item <?= ($page == $i) ? 'active' : '' ?>">
-                    <a class="page-link"
-                        href="?page=<?= $i ?>&status=<?= $statusFilter ?>&q=<?= urlencode($searchQuery) ?>"><?= $i ?></a>
+                    <a class="page-link" href="?page=<?= $i ?>&<?= $filterQS ?>"><?= $i ?></a>
                 </li>
                 <?php endfor; ?>
                 <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-                    <a class="page-link"
-                        href="?page=<?= $page + 1 ?>&status=<?= $statusFilter ?>&q=<?= urlencode($searchQuery) ?>">&raquo;</a>
+                    <a class="page-link" href="?page=<?= $page + 1 ?>&<?= $filterQS ?>">&raquo;</a>
                 </li>
             </ul>
         </nav>

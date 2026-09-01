@@ -415,22 +415,37 @@ $offset = ($page - 1) * $items_per_page;
             </div>
             <?php endwhile; ?>
         </div>
-
-        <?php if ($total_pages > 1): ?>
+        <?php if ($total_pages > 1): 
+    $qs = $sel ? '&celebration='.$sel : '';
+    $range = 2; // cuántas páginas mostrar a cada lado de la actual
+?>
         <nav class="mt-5 d-flex justify-content-center">
-            <ul class="pagination">
+            <ul class="pagination flex-wrap justify-content-center">
                 <li class="page-item <?= ($page <= 1) ? 'disabled' : '' ?>">
-                    <a class="page-link"
-                        href="?page=<?= $page - 1 ?><?= $sel ? '&celebration='.$sel : '' ?>">&laquo;</a>
+                    <a class="page-link" href="?page=<?= $page - 1 ?><?= $qs ?>">&laquo;</a>
                 </li>
-                <?php for ($i = 1; $i <= $total_pages; $i++): ?>
+
+                <?php
+        $lastPrinted = 0;
+        for ($i = 1; $i <= $total_pages; $i++):
+            $showPage = ($i == 1 || $i == $total_pages || ($i >= $page - $range && $i <= $page + $range));
+            if (!$showPage) continue;
+
+            if ($lastPrinted && $i - $lastPrinted > 1): ?>
+                <li class="page-item disabled"><span class="page-link"
+                        style="background:transparent;box-shadow:none;">…</span></li>
+                <?php endif; ?>
+
                 <li class="page-item <?= ($page == $i) ? 'active' : '' ?>">
-                    <a class="page-link" href="?page=<?= $i ?><?= $sel ? '&celebration='.$sel : '' ?>"><?= $i ?></a>
+                    <a class="page-link" href="?page=<?= $i ?><?= $qs ?>"><?= $i ?></a>
                 </li>
-                <?php endfor; ?>
+                <?php
+            $lastPrinted = $i;
+        endfor;
+        ?>
+
                 <li class="page-item <?= ($page >= $total_pages) ? 'disabled' : '' ?>">
-                    <a class="page-link"
-                        href="?page=<?= $page + 1 ?><?= $sel ? '&celebration='.$sel : '' ?>">&raquo;</a>
+                    <a class="page-link" href="?page=<?= $page + 1 ?><?= $qs ?>">&raquo;</a>
                 </li>
             </ul>
         </nav>

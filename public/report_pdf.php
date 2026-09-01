@@ -23,24 +23,30 @@ $type = $_GET['type'] ?? 'reservations';
 $user = current_user();
 $isAdmin = ($user && ($user['role'] === 'admin'));
 
-// ---------- determinar filtro de departamento ----------
+// ---------- determinar filtros (departamento + temporada) ----------
 $deptParam = isset($_GET['dept']) ? intval($_GET['dept']) : 0;
-$deptFilterSQL = ''; // por defecto sin filtro
+
+// season = 'active' (solo temporadas activas) | 'all' (todo, default)
+$seasonParam = (isset($_GET['season']) && $_GET['season'] === 'active') ? 'active' : 'all';
+
+$conditions = [];
 
 if($isAdmin){
     if($deptParam > 0){
-        $deptFilterSQL = "WHERE r.dept_id = " . $deptParam;
-    } else {
-        $deptFilterSQL = "";
+        $conditions[] = "r.dept_id = " . $deptParam;
     }
 } else {
     $userDept = !empty($user['department_id']) ? intval($user['department_id']) : 0;
     if($userDept > 0){
-        $deptFilterSQL = "WHERE r.dept_id = " . $userDept;
-    } else {
-        $deptFilterSQL = "";
+        $conditions[] = "r.dept_id = " . $userDept;
     }
 }
+
+if($seasonParam === 'active'){
+    $conditions[] = "c.is_active = 1";
+}
+
+$deptFilterSQL = $conditions ? "WHERE " . implode(' AND ', $conditions) : '';
 
 // ---------- FPDF y helpers ----------
 $pdf = new FPDF('P','mm','A4');
@@ -159,18 +165,19 @@ function fpdfSafeImagePath($imgPath, &$tmpImagesToDelete){
 $pdf->AddPage();
 $pdf->SetFont('Arial','B',14);
 $title = ($type === 'reservations') ? 'Reporte - Reservas' : (($type === 'returns') ? 'Reporte - Devoluciones' : 'Reporte - Adornos');
+$title .= ($seasonParam === 'active') ? ' (Temporada Activa)' : ' (Todas las Temporadas)';
 $pdf->Cell(0,10, toPdf($title), 0,1,'C');
 $pdf->Ln(2);
 
 if($type === 'reservations'){
     $whereClause = $deptFilterSQL ? $deptFilterSQL : '';
 
-    // ✅ SOLO CAMBIO: ordenar por departamento y luego por fecha
     $qStr = "
         SELECT r.*, i.code AS item_code, i.description AS item_description, i.image AS item_image,
                d.name AS dept_name, u.username as user_name
         FROM reservations r
         LEFT JOIN items i ON r.item_id=i.id
+        LEFT JOIN celebrations c ON i.celebration_id=c.id
         LEFT JOIN departments d ON r.dept_id=d.id
         LEFT JOIN users u ON r.user_id=u.id
         $whereClause
@@ -265,12 +272,12 @@ if($type === 'reservations'){
 elseif($type === 'returns'){
     $whereClause = $deptFilterSQL ? $deptFilterSQL : '';
 
-    // ✅ SOLO CAMBIO: ordenar por departamento y luego por fecha
     $qStr = "
         SELECT r.*, i.code AS item_code, i.description AS item_description, i.image AS item_image,
                d.name AS dept_name, u.username AS handled_by_name
         FROM returns r
         LEFT JOIN items i ON r.item_id=i.id
+        LEFT JOIN celebrations c ON i.celebration_id=c.id
         LEFT JOIN departments d ON r.dept_id=d.id
         LEFT JOIN users u ON r.handled_by=u.id
         $whereClause
@@ -365,7 +372,14 @@ else {
     $pdf->Cell(0,8, toPdf('Reporte - Adornos'), 0,1,'C');
     $pdf->Ln(3);
     $pdf->SetFont('Arial','',10);
-    $q = $conn->query("SELECT * FROM items ORDER BY code");
+
+    $itemsWhere = ($seasonParam === 'active') ? "WHERE c.is_active = 1" : "";
+    $q = $conn->query("
+        SELECT i.* FROM items i
+        LEFT JOIN celebrations c ON i.celebration_id = c.id
+        $itemsWhere
+        ORDER BY i.code
+    ");
     if($q){
         while($row = $q->fetch_assoc()){
             $code = $row['code'] ?? $row['id'];

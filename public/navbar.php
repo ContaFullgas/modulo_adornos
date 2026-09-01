@@ -326,7 +326,8 @@ if (!isset($tema)) {
                 <?php elseif($user && !empty($user['department_id'])): ?>
                 <li class="nav-item">
                     <a class="nav-link-custom"
-                        href="report_pdf.php?type=reservations&dept=<?= (int)$user['department_id'] ?>" target="_blank">
+                        href="report_pdf.php?type=reservations&dept=<?= (int)$user['department_id'] ?>&season=active"
+                        target="_blank">
                         <i class="fas fa-file-pdf"></i><span>Mi Reporte</span>
                     </a>
                 </li>
