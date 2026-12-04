@@ -1,0 +1,6 @@
+# No subir imágenes
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# No subir archivos de registro
+/public/error_log
