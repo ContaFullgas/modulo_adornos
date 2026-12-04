@@ -96,6 +96,10 @@ $pdfParams = 'type=reservations&season=' . urlencode($seasonFilter);
 if (!$isAdminGlobal && $user_dept_id > 0) {
     $pdfParams .= '&dept=' . $user_dept_id;
 }
+$pdfParamsReturns = 'type=returns&season=active';
+if (!$isAdminGlobal && $user_dept_id > 0) {
+    $pdfParamsReturns .= '&dept=' . $user_dept_id;
+}
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -542,7 +546,10 @@ if (!$isAdminGlobal && $user_dept_id > 0) {
                 <button type="submit" class="btn btn-dark btn-sm rounded-pill px-3">Aplicar</button>
 
                 <a class="btn-download-pdf ms-auto" href="report_pdf.php?<?= $pdfParams ?>" target="_blank">
-                    <i class="fas fa-file-pdf"></i> Descargar PDF
+                    <i class="fas fa-file-pdf"></i> PDF Reservas
+                </a>
+                <a class="btn-download-pdf" href="report_pdf.php?<?= $pdfParamsReturns ?>" target="_blank">
+                    <i class="fas fa-file-pdf"></i> PDF Devoluciones
                 </a>
 
                 <?php if(!empty($searchQuery) || $statusFilter !== 'all' || $seasonFilter !== 'all'): ?>

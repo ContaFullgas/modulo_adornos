@@ -23,11 +23,16 @@ $type = $_GET['type'] ?? 'reservations';
 $user = current_user();
 $isAdmin = ($user && ($user['role'] === 'admin'));
 
-// ---------- determinar filtros (departamento + temporada) ----------
+// ---------- determinar filtros (departamento + temporada activa + año en curso) ----------
 $deptParam = isset($_GET['dept']) ? intval($_GET['dept']) : 0;
 
-// season = 'active' (solo temporadas activas) | 'all' (todo, default)
-$seasonParam = (isset($_GET['season']) && $_GET['season'] === 'active') ? 'active' : 'all';
+// Siempre solo temporadas activas
+$seasonParam = 'active';
+
+// Año en curso (rango, para poder usar índices en vez de YEAR(columna))
+$year      = (int)date('Y');
+$yearStart = $year . '-01-01 00:00:00';
+$yearEnd   = ($year + 1) . '-01-01 00:00:00';
 
 $conditions = [];
 
@@ -42,11 +47,19 @@ if($isAdmin){
     }
 }
 
-if($seasonParam === 'active'){
-    $conditions[] = "c.is_active = 1";
-}
+// Solo temporadas activas
+$conditions[] = "c.is_active = 1";
 
-$deptFilterSQL = $conditions ? "WHERE " . implode(' AND ', $conditions) : '';
+// RESERVAS: solo las NO finalizadas (sin filtro de año; una reserva de 2025 abierta en 2026 debe verse)
+$condsReservations = $conditions;
+$condsReservations[] = "LOWER(r.status) NOT IN ('finalizado','devuelto')";
+
+// DEVOLUCIONES: solo las devueltas en el año en curso
+$condsReturns = $conditions;
+$condsReturns[] = "r.returned_at >= '{$yearStart}' AND r.returned_at < '{$yearEnd}'";
+
+$whereReservations = "WHERE " . implode(' AND ', $condsReservations);
+$whereReturns      = "WHERE " . implode(' AND ', $condsReturns);
 
 // ---------- FPDF y helpers ----------
 $pdf = new FPDF('P','mm','A4');
@@ -164,13 +177,19 @@ function fpdfSafeImagePath($imgPath, &$tmpImagesToDelete){
 // ---------- generar PDF ----------
 $pdf->AddPage();
 $pdf->SetFont('Arial','B',14);
-$title = ($type === 'reservations') ? 'Reporte - Reservas' : (($type === 'returns') ? 'Reporte - Devoluciones' : 'Reporte - Adornos');
-$title .= ($seasonParam === 'active') ? ' (Temporada Activa)' : ' (Todas las Temporadas)';
+
+if($type === 'reservations'){
+    $title = 'Reporte - Reservas (Temporada Activa - Pendientes)';
+} elseif($type === 'returns'){
+    $title = 'Reporte - Devoluciones (Temporada Activa - ' . $year . ')';
+} else {
+    $title = 'Reporte - Adornos (Temporada Activa)';
+}
 $pdf->Cell(0,10, toPdf($title), 0,1,'C');
 $pdf->Ln(2);
 
 if($type === 'reservations'){
-    $whereClause = $deptFilterSQL ? $deptFilterSQL : '';
+    $whereClause = $whereReservations;
 
     $qStr = "
         SELECT r.*, i.code AS item_code, i.description AS item_description, i.image AS item_image,
@@ -194,6 +213,13 @@ if($type === 'reservations'){
     }
 
     printTableHeader($pdf);
+
+    if($q->num_rows === 0){
+        $pdf->Ln(4);
+        $pdf->SetFont('Arial','I',11);
+        $pdf->Cell(0,8, toPdf('No hay reservas pendientes. Todo fue recibido; consulta el reporte de Devoluciones.'), 0,1,'C');
+        $pdf->SetFont('Arial','',9);
+    }
 
     $rowH = 14; $imgW = 18; $imgH = 12;
     $w = ['dept'=>35,'photo'=>20,'code'=>22,'desc'=>38,'qty'=>12,'user'=>20,'stat'=>18,'date'=>25];
@@ -270,7 +296,7 @@ if($type === 'reservations'){
     $pdf->Cell(0,5, toPdf('Reporte generado: ' . date('Y-m-d H:i')), 0,1,'R');
 }
 elseif($type === 'returns'){
-    $whereClause = $deptFilterSQL ? $deptFilterSQL : '';
+    $whereClause = $whereReturns;
 
     $qStr = "
         SELECT r.*, i.code AS item_code, i.description AS item_description, i.image AS item_image,
@@ -294,6 +320,13 @@ elseif($type === 'returns'){
     }
 
     printTableHeader($pdf);
+
+    if($q->num_rows === 0){
+        $pdf->Ln(4);
+        $pdf->SetFont('Arial','I',11);
+        $pdf->Cell(0,8, toPdf('No hay devoluciones registradas este año (' . $year . ').'), 0,1,'C');
+        $pdf->SetFont('Arial','',9);
+    }
 
     $rowH = 14; $imgW = 18; $imgH = 12;
     $w = ['dept'=>35,'photo'=>20,'code'=>22,'desc'=>38,'qty'=>12,'user'=>20,'stat'=>18,'date'=>25];
@@ -373,7 +406,8 @@ else {
     $pdf->Ln(3);
     $pdf->SetFont('Arial','',10);
 
-    $itemsWhere = ($seasonParam === 'active') ? "WHERE c.is_active = 1" : "";
+    // Solo adornos de temporadas activas
+    $itemsWhere = "WHERE c.is_active = 1";
     $q = $conn->query("
         SELECT i.* FROM items i
         LEFT JOIN celebrations c ON i.celebration_id = c.id
